@@ -1,3 +1,4 @@
+import { activationMoment } from './dates'
 import { exclusionReason, type ImportPreview } from './import'
 import { isPackagePrice } from './money'
 import { RETRY_DELAY_MS } from './queue'
@@ -179,16 +180,22 @@ export function updateSaleStage(workspace: Workspace, saleId: string, stage: Sal
   return addActivity({ ...workspace, sales: workspace.sales.map(item => item.id === saleId ? updated : item) }, sale.lead, descriptions[stage], now)
 }
 
-export function editSale(workspace: Workspace, saleId: string, packageName: string, activationType: ActivationType | null, now: Date, packagePriceCents?: number | null): Workspace {
+export function editSale(workspace: Workspace, saleId: string, packageName: string, activationType: ActivationType | null, now: Date, packagePriceCents?: number | null, activatedOn?: string): Workspace {
   const trimmed = packageName.trim()
   const target = workspace.sales.find(sale => sale.id === saleId)
   if (!trimmed || !target || (packagePriceCents !== undefined && packagePriceCents !== null && !isPackagePrice(packagePriceCents))) return workspace
   // The type only exists after activation, so it can only be corrected on an activated sale.
   const type = target.stage === 'activated' && (activationType === 'ATT' || activationType === 'Non-ATT') ? activationType : target.activationType
   if (target.stage === 'activated' && type !== 'ATT' && type !== 'Non-ATT') return workspace
+  // The activation day can only be corrected while the sale is an activation; an impossible or
+  // future day is refused outright rather than silently kept or moved.
+  if (activatedOn !== undefined && target.stage !== 'activated') return workspace
+  const activatedAt = activatedOn === undefined ? target.activatedAt
+    : activationMoment(activatedOn, target.activatedAt ? new Date(target.activatedAt) : null, now)?.toISOString()
+  if (activatedOn !== undefined && !activatedAt) return workspace
   return {
     ...workspace,
-    sales: workspace.sales.map(sale => sale.id === saleId ? { ...sale, packageName: trimmed, packagePriceCents: packagePriceCents === undefined ? sale.packagePriceCents : packagePriceCents, activationType: type, updatedAt: now.toISOString() } : sale),
+    sales: workspace.sales.map(sale => sale.id === saleId ? { ...sale, packageName: trimmed, packagePriceCents: packagePriceCents === undefined ? sale.packagePriceCents : packagePriceCents, activationType: type, activatedAt: activatedAt ?? sale.activatedAt, updatedAt: now.toISOString() } : sale),
     packages: addPackage(workspace.packages, trimmed),
   }
 }

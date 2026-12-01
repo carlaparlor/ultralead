@@ -18,6 +18,28 @@ export function localDayKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
+/** A real local calendar day such as `2026-11-03`, or null when it cannot exist. */
+export function parseLocalDay(value: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  const [year, month, day] = value.split('-').map(Number)
+  const date = new Date(year, month - 1, day)
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null
+}
+
+/**
+ * The chosen calendar day for an activation, keeping the time of day it was recorded at.
+ * A day later than today is refused, and a time that would land in the future is capped at
+ * `now`, so a corrected activation always stays visible in the month it was moved to.
+ */
+export function activationMoment(dayKey: string, recordedAt: Date | null, now: Date): Date | null {
+  const day = parseLocalDay(dayKey)
+  if (!day) return null
+  if (localDayKey(day) > localDayKey(now)) return null
+  const time = recordedAt && !Number.isNaN(recordedAt.getTime()) ? recordedAt : now
+  const moment = new Date(day.getFullYear(), day.getMonth(), day.getDate(), time.getHours(), time.getMinutes(), time.getSeconds(), time.getMilliseconds())
+  return moment.getTime() > now.getTime() ? now : moment
+}
+
 export function toDateTimeLocal(date: Date): string {
   return `${localDayKey(date)}T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 }

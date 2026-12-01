@@ -177,7 +177,7 @@ describe('referral workflow', () => {
     const { unmount } = render(<App />)
     fireEvent.click(screen.getByRole('button', { name: /Activations/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Edit activation for Price Review Customer' }))
-    expect(dialog().getByText(/Changing the package or price will flag it for review/)).toBeInTheDocument()
+    expect(dialog().getByText(/Changing the package, price or activation date will flag it for review/)).toBeInTheDocument()
     fireEvent.change(dialog().getByLabelText(/DEAL PRICE/), { target: { value: edited } })
     fireEvent.click(dialog().getByRole('button', { name: 'SAVE CHANGES' }))
     openReferrals()

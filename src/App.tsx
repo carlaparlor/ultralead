@@ -371,13 +371,13 @@ export default function App() {
     {toast && <div className="toast" role="status"><span className="tiny-dot" />{toast}{undoImport && <button className="toast-action" onClick={undoImport}>UNDO</button>}<button onClick={() => { setToast(''); setUndoImport(null) }} aria-label="Dismiss notification"><X size={14} /></button></div>}
     {modal?.type === 'import' && <ImportModal now={now} isDemo={workspace.isDemo} text={importText} onText={setImportText} mode={importMode} onMode={rememberImportMode} onClose={() => setModal(null)} onImport={onImport} />}
     {modal?.type === 'callback' && <CallbackModal key={`${modal.lead.accountNumber}-${modal.existing?.id ?? 'new'}`} lead={modal.lead} existing={modal.existing} now={now} onClose={() => setModal(null)} onSave={(dueAt, note) => { const next = saveCallback(workspace, modal.lead, dueAt, note, new Date(), modal.recordCall); setModal(null); if (modal.recordCall) advanceAfter(next, 'Callback scheduled.'); else { setWorkspace(next); notify('Callback updated.') } }} />}
-    {modal?.type === 'sale' && <SaleModal key={modal.sale?.id ?? modal.lead.accountNumber} lead={modal.lead} sale={modal.sale} workspace={workspace} onClose={() => setModal(null)} onSave={(packageName, type, priceCents) => {
+    {modal?.type === 'sale' && <SaleModal key={modal.sale?.id ?? modal.lead.accountNumber} lead={modal.lead} sale={modal.sale} workspace={workspace} now={now} onClose={() => setModal(null)} onSave={(packageName, type, priceCents, activatedOn) => {
       const current = workspaceRef.current
       if (modal.sale) {
         const latest = current.sales.find(item => item.id === modal.sale!.id)
         if (!latest || !sameSaleDetails(latest, modal.sale)) { setModal(null); notify('Sale changed in another tab. Open it again to review.'); return }
-        const next = editSale(current, modal.sale.id, packageName, type, new Date(), priceCents)
-        if (next === current) { notify('Sale details could not be saved.'); return }
+        const next = editSale(current, modal.sale.id, packageName, type, new Date(), priceCents, activatedOn)
+        if (next === current) { notify(activatedOn ? 'Sale details could not be saved. Check the activation date.' : 'Sale details could not be saved.'); return }
         setUndoImport(null); setWorkspace(next); notify('Sale details updated.')
       } else {
         const next = recordSale(current, modal.lead, packageName, new Date(), priceCents)

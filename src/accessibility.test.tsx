@@ -43,6 +43,14 @@ describe('accessibility smoke checks', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit referrer Nandi Molefe' }))
     await checkAccessibility()
   })
+  it('keeps the activation edit dialog accessible, including its date field', async () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: /Activations/ }))
+    fireEvent.change(screen.getByLabelText('Activation period'), { target: { value: 'all' } })
+    fireEvent.click(screen.getAllByRole('button', { name: /^Edit activation for / })[0])
+    expect(screen.getByLabelText(/ACTIVATION DATE/)).toBeInTheDocument()
+    await checkAccessibility()
+  })
   it('keeps the import dialog accessible', async () => {
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'IMPORT LEADS' }))
