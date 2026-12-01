@@ -170,6 +170,20 @@ describe('manual payments and corrections', () => {
     expect(referralState(edited, edited.referrals[0], later(7)).status).toBe('paid_review')
     expect(clearCategory(paid, 'activations').referrals[0].payments).toHaveLength(1)
   })
+  it('flags review when the activation date is corrected after payment, without paying twice', () => {
+    const { ws, id, saleId } = activate(20_000)
+    const paid = markReferralPaid(ws, id, later(5))
+    // The snapshot keeps the activation it was paid against, even though the record now reads a different day.
+    const moved = editSale(paid, saleId, 'A package', 'ATT', later(6), 20_000, '2026-10-20')
+    const state = referralState(moved, moved.referrals[0], later(6))
+    expect(state.sale?.activatedAt).toBe(new Date(2026, 9, 20, 10, 2).toISOString())
+    expect(state).toMatchObject({ status: 'paid_review', dueCents: 0, payment: { amountCents: 2000, activatedAt: later(2).toISOString(), voidedAt: null } })
+    expect(paymentReviewComparison(state)).toBeNull()
+    expect(markReferralPaid(moved, id, later(7))).toBe(moved)
+    // Moving it back to the recorded moment restores the clean paid state.
+    const restored = editSale(moved, saleId, 'A package', 'ATT', later(7), 20_000, '2026-10-28')
+    expect(referralState(restored, restored.referrals[0], later(7)).status).toBe('paid')
+  })
   it('compares a changed price against the original payment without creating another amount due', () => {
     const { ws, id, saleId } = activate(20_000)
     const paid = markReferralPaid(ws, id, later(3))

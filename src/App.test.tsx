@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import App from './App'
+import { localDayKey } from './domain/dates'
 import { STORAGE_KEY } from './domain/storage'
 import { makeLead } from './domain/testFixtures'
 import { recordNoAnswer, recordNotInterested, recordSale, saveCallback, saveNotes, updateSaleStage } from './domain/workspace'
@@ -475,6 +476,51 @@ describe('calling workflow', () => {
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).isDemo).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: /Data & settings/ }))
     expect(screen.getByRole('button', { name: 'LOADED' })).toBeDisabled()
+  })
+
+  it('corrects an activation date and moves the record to that month', () => {
+    const now = new Date()
+    const lead = makeLead('5-901', { name: 'Date Edit Customer' })
+    const vetting = makeLead('5-902', { name: 'Vetting Customer' })
+    let ws = { ...createEmptyWorkspace(now), leads: [lead, vetting] }
+    ws = recordSale(ws, lead, 'Dated deal', now, 20_000)
+    const saleId = ws.sales[0].id
+    ws = updateSaleStage(ws, saleId, 'pending_confirmation', now)
+    ws = updateSaleStage(ws, saleId, 'activated', now, 'ATT')
+    ws = recordSale(ws, vetting, 'Vetting deal', now)
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(ws))
+    render(<App />)
+
+    // A sale still in vetting has no activation date to edit.
+    fireEvent.click(screen.getByRole('button', { name: /Sales pipeline/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit sale for Vetting Customer' }))
+    expect(dialog().queryByLabelText(/ACTIVATION DATE/)).not.toBeInTheDocument()
+    fireEvent.click(dialog().getByRole('button', { name: 'CANCEL' }))
+
+    fireEvent.click(screen.getByRole('button', { name: /Activations/ }))
+    expect(screen.getByText('Dated deal')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit activation for Date Edit Customer' }))
+    const dateField = dialog().getByLabelText(/ACTIVATION DATE/)
+    expect(dateField).toHaveValue(localDayKey(now))
+    // The picker cannot offer a day that has not happened yet.
+    expect(dateField).toHaveAttribute('max', localDayKey(now))
+    const earlier = new Date(now.getFullYear(), now.getMonth() - 2, 12)
+    fireEvent.change(dateField, { target: { value: localDayKey(earlier) } })
+    fireEvent.click(dialog().getByRole('button', { name: 'SAVE CHANGES' }))
+
+    // It leaves this month, keeping the time of day it was recorded at.
+    expect(screen.getByText('No activations this month yet.')).toBeInTheDocument()
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY)!).sales.find((sale: { packageName: string }) => sale.packageName === 'Dated deal')
+    expect(localDayKey(new Date(saved.activatedAt))).toBe(localDayKey(earlier))
+    expect(new Date(saved.activatedAt).getHours()).toBe(now.getHours())
+
+    // ...and appears under the month it was moved to.
+    fireEvent.change(screen.getByLabelText('Activation period'), { target: { value: 'all' } })
+    const label = new Intl.DateTimeFormat('en-ZA', { month: 'long', year: 'numeric' }).format(earlier)
+    const moved = screen.getByRole('region', { name: `${label} activations` })
+    expect(moved).toHaveTextContent('1 activated')
+    fireEvent.click(within(moved).getByRole('button', { name: /activated/ }))
+    expect(within(moved).getByText('Dated deal')).toBeInTheDocument()
   })
 
   it('restores saved work after unmount and remount', () => {

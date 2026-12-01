@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowRight, Info } from 'lucide-react'
-import { toDateTimeLocal } from '../domain/dates'
+import { localDayKey, parseLocalDay, toDateTimeLocal } from '../domain/dates'
 import { formatRand, parsePriceCents, priceInputValue, referralRewardCents } from '../domain/money'
 import { activePayment } from '../domain/referrals'
 import type { ActivationType, Callback, Lead, Sale, Workspace } from '../domain/types'
@@ -13,21 +13,26 @@ export function CallbackModal({ lead, existing, now, onClose, onSave }: { lead: 
   return <Modal title={existing ? 'Update callback.' : 'Schedule a callback.'} eyebrow="CALLBACK" onClose={onClose}><form className="modal-body" onSubmit={event => { event.preventDefault(); if (valid) onSave(new Date(date).toISOString(), note) }}><p className="modal-intro"><strong>{lead.name}</strong></p><label className="form-label" htmlFor="callback-date">DATE & TIME <span>YOUR LOCAL TIME</span></label><input data-autofocus className="form-input" id="callback-date" type="datetime-local" required value={date} onChange={event => setDate(event.target.value)} /><label className="form-label form-spaced" htmlFor="callback-note">CALLBACK NOTE <span>OPTIONAL</span></label><textarea className="form-textarea" id="callback-note" rows={3} maxLength={1000} value={note} onChange={event => setNote(event.target.value)} placeholder="What should you remember for this call?" /><div className="input-help">Due callbacks go to the front of the queue.</div><div className="modal-footer"><button type="button" className="button button-outline" onClick={onClose}>CANCEL</button><button type="submit" className="button button-primary" disabled={!valid}>SAVE CALLBACK <ArrowRight size={15} /></button></div></form></Modal>
 }
 
-export function SaleModal({ lead, sale, workspace, onClose, onSave }: { lead: Lead; sale?: Sale; workspace: Workspace; onClose: () => void; onSave: (packageName: string, type: ActivationType | null, priceCents: number | null) => void }) {
+export function SaleModal({ lead, sale, workspace, now, onClose, onSave }: { lead: Lead; sale?: Sale; workspace: Workspace; now: Date; onClose: () => void; onSave: (packageName: string, type: ActivationType | null, priceCents: number | null, activatedOn?: string) => void }) {
   const [packageName, setPackageName] = useState(sale?.packageName ?? '')
   const [price, setPrice] = useState(priceInputValue(sale?.packagePriceCents ?? null))
   // Only an already-activated sale has a type to correct; everything else waits for activation.
   const [type, setType] = useState<ActivationType | ''>(sale?.activationType ?? '')
   const canEditType = sale?.stage === 'activated'
+  const today = localDayKey(now)
+  const recordedAt = sale?.activatedAt ? new Date(sale.activatedAt) : null
+  // The activation date is a calendar day, so it is edited separately from the moment it was logged.
+  const [activatedOn, setActivatedOn] = useState(recordedAt && !Number.isNaN(recordedAt.getTime()) ? localDayKey(recordedAt) : today)
   const parsedPrice = parsePriceCents(price)
   const invalidPrice = !!price.trim() && parsedPrice === null
-  const valid = !!packageName.trim() && (!canEditType || !!type) && !invalidPrice
+  const invalidDay = canEditType && (!parseLocalDay(activatedOn) || activatedOn > today)
+  const valid = !!packageName.trim() && (!canEditType || !!type) && !invalidPrice && !invalidDay
   const referral = workspace.referrals.find(item => item.accountNumber === lead.accountNumber)
   const referrer = workspace.referrers.find(item => item.id === referral?.referrerId)
   const paid = referral && activePayment(referral)
   const reward = parsedPrice === null ? null : referralRewardCents(parsedPrice)
   return <Modal title={sale ? 'Edit sale.' : 'Record a sale.'} eyebrow="SALE" onClose={onClose}>
-    <form className="modal-body" onSubmit={event => { event.preventDefault(); if (valid) onSave(packageName.trim(), canEditType && type ? type : null, parsedPrice) }}>
+    <form className="modal-body" onSubmit={event => { event.preventDefault(); if (valid) onSave(packageName.trim(), canEditType && type ? type : null, parsedPrice, canEditType ? activatedOn : undefined) }}>
       <p className="modal-intro"><strong>{lead.name}</strong>{!sale && ' — goes to credit vetting next.'}</p>
       <label className="form-label" htmlFor="sale-package">PACKAGE / DEAL <span>TYPE OR CHOOSE</span></label>
       <input data-autofocus className="form-input" id="sale-package" value={packageName} onChange={event => setPackageName(event.target.value)} list="package-options" placeholder="e.g. Everyday 20GB" required maxLength={120} />
@@ -35,7 +40,12 @@ export function SaleModal({ lead, sale, workspace, onClose, onSave }: { lead: Le
       <label className="form-label form-spaced" htmlFor="sale-price">DEAL PRICE (ZAR) <span>OPTIONAL</span></label>
       <input className="form-input" id="sale-price" inputMode="decimal" value={price} onChange={event => setPrice(event.target.value)} placeholder="e.g. 199.00" aria-invalid={invalidPrice} aria-describedby="sale-price-help" />
       <div className={`input-help ${invalidPrice ? 'form-error' : ''}`} id="sale-price-help">{invalidPrice ? 'Enter a non-negative price with up to two decimal places.' : 'Enter the actual price in rand. A price is needed to calculate a referral reward.'}</div>
-      {referral && <div className="type-later-note referral-sale-note"><Info size={15} /><span><strong>Referred by {referrer?.name}.</strong> {paid ? 'A payment was already recorded. Changing the package or price will flag it for review; the paid amount stays the same.' : reward !== null ? `The reward will be ${formatRand(reward)} only after activation.` : 'Add a price to calculate the reward. Nothing is due before activation.'}</span></div>}
+      {canEditType && <>
+        <label className="form-label form-spaced" htmlFor="sale-activation-date">ACTIVATION DATE <span>THE DAY IT ACTIVATED</span></label>
+        <input className="form-input" id="sale-activation-date" type="date" required max={today} value={activatedOn} onChange={event => setActivatedOn(event.target.value)} aria-invalid={invalidDay} aria-describedby="sale-activation-date-help" />
+        <div className={`input-help ${invalidDay ? 'form-error' : ''}`} id="sale-activation-date-help">{invalidDay ? 'Choose today or an earlier date.' : 'Correct it if the activation happened on another day. The record counts towards that calendar month.'}</div>
+      </>}
+      {referral && <div className="type-later-note referral-sale-note"><Info size={15} /><span><strong>Referred by {referrer?.name}.</strong> {paid ? 'A payment was already recorded. Changing the package, price or activation date will flag it for review; the paid amount stays the same.' : reward !== null ? `The reward will be ${formatRand(reward)} only after activation.` : 'Add a price to calculate the reward. Nothing is due before activation.'}</span></div>}
       {canEditType ? <fieldset className="activation-choice"><legend className="form-label">ACTIVATION TYPE <span>RECORDED AT ACTIVATION</span></legend><label className={`radio-card ${type === 'ATT' ? 'selected' : ''}`}><input type="radio" name="activation-type" checked={type === 'ATT'} onChange={() => setType('ATT')} /><span><strong>ATT</strong><small>ATT activation</small></span></label><label className={`radio-card ${type === 'Non-ATT' ? 'selected' : ''}`}><input type="radio" name="activation-type" checked={type === 'Non-ATT'} onChange={() => setType('Non-ATT')} /><span><strong>NON-ATT</strong><small>Non-ATT activation</small></span></label></fieldset>
         : <div className="type-later-note"><Info size={15} /><span><strong>ATT or non-ATT?</strong> That is only known once the sale activates, so you'll choose it when you complete the activation. Vetting and confirmation don't need it.</span></div>}
       <div className="modal-footer"><button type="button" className="button button-outline" onClick={onClose}>CANCEL</button><button type="submit" className="button button-primary" disabled={!valid}>{sale ? 'SAVE CHANGES' : 'START CREDIT VETTING'} <ArrowRight size={15} /></button></div>

@@ -44,6 +44,32 @@ describe('sales lifecycle', () => {
     ws = editSale(ws, id, 'New', 'Non-ATT', NOW)
     expect(ws.sales[0]).toMatchObject({ packageName: 'New', activationType: 'Non-ATT' })
   })
+  it('corrects the day an activation counts for, keeping the moment it was logged at', () => {
+    const lead = makeLead('5-1')
+    let ws = recordSale(workspaceWith(lead), lead, 'Deal', NOW)
+    const id = ws.sales[0].id
+    ws = updateSaleStage(updateSaleStage(ws, id, 'pending_confirmation', NOW), id, 'activated', NOW, 'ATT')
+    expect(ws.sales[0].activatedAt).toBe(NOW.toISOString())
+    // The calendar day moves; the time of day it actually activated stays.
+    const moved = editSale(ws, id, 'Deal', 'ATT', new Date(2026, 9, 28, 11), 20_000, '2026-08-14')
+    expect(moved.sales[0]).toMatchObject({ stage: 'activated', activationType: 'ATT', packagePriceCents: 20_000 })
+    expect(moved.sales[0].activatedAt).toBe(new Date(2026, 7, 14, 10, 0).toISOString())
+    expect(moved.sales[0].updatedAt).toBe(new Date(2026, 9, 28, 11).toISOString())
+    // The same day is a no-op on the timestamp, so reopening the dialog cannot drift it.
+    expect(editSale(moved, id, 'Deal', 'ATT', new Date(2026, 9, 28, 11), 20_000, '2026-08-14').sales[0].activatedAt).toBe(moved.sales[0].activatedAt)
+    // A day that has not arrived, or one that cannot exist, is refused outright.
+    expect(editSale(ws, id, 'Deal', 'ATT', NOW, undefined, '2026-10-29')).toBe(ws)
+    expect(editSale(ws, id, 'Deal', 'ATT', NOW, undefined, '2026-02-31')).toBe(ws)
+    expect(editSale(ws, id, 'Deal', 'ATT', NOW, undefined, '')).toBe(ws)
+    // Today is allowed even when the recorded time of day is later than the current time.
+    const capped = editSale(ws, id, 'Deal', 'ATT', new Date(2026, 9, 28, 9), undefined, '2026-10-28')
+    expect(capped.sales[0].activatedAt).toBe(new Date(2026, 9, 28, 9).toISOString())
+    // A sale that has not activated has no date to correct.
+    let open = recordSale(workspaceWith(lead), lead, 'Deal', NOW)
+    const openId = open.sales[0].id
+    open = updateSaleStage(open, openId, 'pending_confirmation', NOW)
+    expect(editSale(open, openId, 'Deal', null, NOW, undefined, '2026-10-01')).toBe(open)
+  })
   it('does not reopen a declined sale if a newer sale is already active', () => {
     const lead = makeLead('5-1')
     let ws = recordSale(workspaceWith(lead), lead, 'Old', NOW)
