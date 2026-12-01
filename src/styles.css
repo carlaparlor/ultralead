@@ -913,6 +913,51 @@ tbody tr:hover { background: #2e332e; box-shadow: inset 3px 0 0 var(--green); }
 .sale-referral strong { color: #d3e4cc; }
 .referral-sale-note { margin-top: 15px; }
 
+.referrer-card-actions { display: flex; align-items: center; gap: 4px; }
+.referral-payout-section .referral-section-heading p { max-width: 540px; }
+.payout-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 10px; }
+.payout-card { display: flex; flex-direction: column; border: 1px solid #4d5a49; border-radius: var(--radius-card); background: linear-gradient(180deg, #2f362e, #2a302a); box-shadow: var(--lift-1); }
+.payout-card-head { display: flex; align-items: center; gap: 10px; padding: 15px; border-bottom: 1px solid #414c40; }
+.payout-card-head .initials { flex: 0 0 34px; width: 34px; height: 34px; }
+.payout-card-head > div { flex: 1; min-width: 0; }
+.payout-card-head h3 { margin: 0; color: #edf1ea; font-size: 11px; line-height: 1.35; letter-spacing: 0; overflow-wrap: anywhere; }
+.payout-card-head p { margin: 5px 0 0; color: #a3afa0; font-size: 9px; overflow-wrap: anywhere; }
+.payout-card-head > strong { color: #cbeac1; font-size: 17px; letter-spacing: -.05em; white-space: nowrap; }
+.payout-lines { list-style: none; margin: 0; padding: 0; }
+.payout-lines li { display: flex; justify-content: space-between; gap: 12px; padding: 11px 15px; }
+.payout-lines li + li { border-top: 1px solid #3d473c; }
+.payout-line-person, .payout-line-money { min-width: 0; }
+.payout-line-person span { display: block; color: #e5ebe1; font-size: 10px; overflow-wrap: anywhere; }
+.payout-line-person small, .payout-line-money small { display: block; margin-top: 4px; color: #9fae9b; font-size: 8px; line-height: 1.4; overflow-wrap: anywhere; }
+.payout-line-money { flex: 0 0 auto; text-align: right; }
+.payout-line-money strong { color: #dcecd5; font-size: 12px; }
+.payout-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding: 8px 15px; border-top: 1px solid #414c40; color: #9dab99; font-size: 8px; line-height: 1.45; }
+.payout-card-foot .text-action { padding: 4px; white-space: nowrap; }
+.payout-foot { display: flex; justify-content: space-between; gap: 15px; padding: 13px 1px 0; color: #9aa696; font-size: 8px; font-weight: 700; letter-spacing: .04em; }
+.payout-foot strong { margin-left: 6px; color: #d7e8d0; font-size: 10px; }
+.statement-head { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 12px; }
+.statement-head .initials { flex: 0 0 40px; width: 40px; height: 40px; }
+.statement-identity { flex: 1; min-width: 0; }
+.statement-identity h3 { margin: 0; color: #edf1ea; font-size: 13px; }
+.statement-identity p { margin: 5px 0 0; color: #a3afa0; font-size: 9px; overflow-wrap: anywhere; }
+.statement-totals { display: flex; flex-wrap: wrap; gap: 16px; }
+.statement-totals span { display: block; color: #9eac9b; font-size: 7px; font-weight: 700; letter-spacing: .06em; }
+.statement-totals strong { display: block; margin-top: 6px; color: #e2e9df; font-size: 13px; letter-spacing: -.04em; }
+.statement-note { margin: 14px 0 0; padding: 11px 13px; border: 1px solid #465244; background: #252b25; color: #b3bfae; font-size: 9px; line-height: 1.6; }
+.statement-section { margin-top: 20px; }
+.statement-section h3 { margin: 0 0 9px; padding-bottom: 7px; border-bottom: 1px solid #475145; color: #9fac9c; font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.statement-list, .statement-payments { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.statement-list li, .statement-payments li { display: flex; align-items: center; gap: 12px; padding: 11px 13px; border: 1px solid #4a5548; background: #252b25; }
+.statement-person { flex: 1; min-width: 0; }
+.statement-person strong { display: block; color: #e5ebe1; font-size: 10px; overflow-wrap: anywhere; }
+.statement-person small { display: block; margin-top: 4px; color: #9fae9b; font-size: 8px; line-height: 1.4; overflow-wrap: anywhere; }
+.statement-money { flex: 0 0 auto; text-align: right; }
+.statement-money strong { display: block; color: #dcecd5; font-size: 12px; }
+.statement-money small { display: block; margin-top: 4px; color: #9fae9b; font-size: 8px; }
+.statement-empty { margin: 0; color: #a5b2a1; font-size: 10px; line-height: 1.5; }
+.statement-body > .input-help { margin-top: 18px; }
+
+
 @media (max-width: 1100px) {
   .referral-row-grid { grid-template-columns: minmax(140px, 1fr) minmax(120px, .9fr) minmax(145px, 1fr) minmax(95px, .7fr); gap: 12px; }
 }
@@ -947,4 +992,8 @@ tbody tr:hover { background: #2e332e; box-shadow: inset 3px 0 0 var(--green); }
   .referrer-controls .search-field { flex: 1 0 100%; }
   .referrer-controls .period-field, .referrer-controls .period-field select { width: 100%; max-width: none; }
   .referrer-card-foot { align-items: flex-start; flex-direction: column; }
+  .payout-foot { flex-direction: column; gap: 6px; }
+  .payout-card-foot { align-items: flex-start; flex-direction: column; }
+  .statement-list li, .statement-payments li { align-items: flex-start; flex-wrap: wrap; }
+  .statement-money { text-align: left; }
 }

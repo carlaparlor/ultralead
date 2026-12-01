@@ -9,7 +9,7 @@ import { ActivationLog, ActivationsView } from './components/ActivationsView'
 import { SettingsView } from './components/SettingsView'
 import { InsightsView } from './components/InsightsView'
 import { ReferralsView } from './components/ReferralsView'
-import { PaymentHistoryModal, ReferralModal, ReferrerModal, type ReferralFormValues, type ReferrerFormValues } from './components/ReferralModals'
+import { PaymentHistoryModal, ReferralModal, ReferrerModal, ReferrerStatementModal, type ReferralFormValues, type ReferrerFormValues } from './components/ReferralModals'
 import { ImportModal } from './components/ImportModal'
 import { CustomerModal } from './components/CustomerModal'
 import { ActivationModal, CallbackModal, HelpModal, SaleModal } from './components/OutcomeModals'
@@ -35,6 +35,7 @@ type ModalState =
   | { type: 'referral'; referral?: Referral }
   | { type: 'referrer'; referrer?: Referrer }
   | { type: 'referral-history'; referralId: string }
+  | { type: 'referrer-statement'; referrerId: string }
   | { type: 'activations'; monthKey?: string }
   | { type: 'customer'; account: string }
   | { type: 'help' }
@@ -44,6 +45,9 @@ type ModalState =
 const sameSaleDetails = (a: Sale, b: Sale) => a.updatedAt === b.updatedAt && a.stage === b.stage
   && a.packageName === b.packageName && a.packagePriceCents === b.packagePriceCents
   && a.activationType === b.activationType && a.activatedAt === b.activatedAt
+
+/** A filename that stays readable and safe for any name a user types. */
+const fileSlug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'referrer'
 
 const IMPORT_MODE_KEY = 'ultralead-plus.import-mode'
 const readImportMode = (): 'replace' | 'append' => {
@@ -239,13 +243,21 @@ export default function App() {
   const onClear = (category: ClearCategory) => setModal({ type: 'confirm', ...clearDescriptions[category], confirmLabel: 'CLEAR THIS CATEGORY', danger: true, action: () => { setUndoImport(null); setWorkspace(previous => clearCategory(previous, category)); setSelection(null); notify('Selected category cleared.') } })
   const restoreDemo = () => setModal({ type: 'confirm', title: 'Load the sample workspace?', description: 'Everything currently in this workspace — leads, callbacks, sales, activations, referrals and notes — is replaced by the sample data. Export a backup first if you want to keep it.', confirmLabel: 'LOAD SAMPLE DATA', danger: true, action: () => { const latest = workspaceRef.current; const demo = createDemoWorkspace(); demo.settings = latest.settings; setUndoImport(null); setWorkspace(demo); setSelection(null); setModal(null); setView('overview'); notify('Sample workspace loaded.') } })
   const startFresh = () => setModal({ type: 'confirm', title: 'Start with a clean workspace?', description: 'This clears the sample leads, callbacks, sales, activations, referrals and notes. You can then import your own list.', confirmLabel: 'CLEAR SAMPLE DATA', danger: true, action: () => { const latest = workspaceRef.current; if (!latest.isDemo) { notify('Sample data is no longer active; nothing was cleared.'); return } const clean = createEmptyWorkspace(); clean.settings = latest.settings; setUndoImport(null); setWorkspace(clean); setSelection(null); setView('overview'); notify('Your workspace is ready for your leads.') } })
-  const onExport = () => {
-    const blob = new Blob([JSON.stringify(workspace, null, 2)], { type: 'application/json' })
+  const downloadText = (filename: string, text: string, type: string, message: string) => {
+    const blob = new Blob([text], { type })
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
-    anchor.href = url; anchor.download = `ultralead-backup-${localDayKey(new Date())}.json`; anchor.click()
+    anchor.href = url; anchor.download = filename; anchor.click()
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-    notify('Backup downloaded. Keep it somewhere secure.')
+    notify(message)
+  }
+  const onExport = () => {
+    downloadText(`ultralead-backup-${localDayKey(new Date())}.json`, JSON.stringify(workspace, null, 2), 'application/json', 'Backup downloaded. Keep it somewhere secure.')
+  }
+  /** Money paperwork: a payout sheet for the month, or one person's statement. */
+  const exportCsv = (filename: string, csv: string) => downloadText(filename, csv, 'text/csv;charset=utf-8', `${filename} downloaded.`)
+  const copySheet = (text: string, message: string) => {
+    void copyText(text).then(() => notify(message)).catch(() => notify('Could not access clipboard. Export the CSV instead.'))
   }
   const onRestore = async (file: File) => {
     try {
@@ -362,7 +374,10 @@ export default function App() {
         {view === 'callbacks' && <CallbacksView workspace={workspace} now={now} onOpenCustomer={openCustomer} onCall={onCall} onVerify={onVerify} onEdit={item => setModal({ type: 'callback', lead: findLead(workspace, item.lead.accountNumber) ?? item.lead, existing: item, recordCall: false })} onRemove={onRemoveCallback} />}
         {view === 'pipeline' && <PipelineView workspace={workspace} onStage={onStage} onEdit={sale => setModal({ type: 'sale', lead: sale.lead, sale })} onRemove={onRemoveSale} onOpenCustomer={openCustomer} />}
         {view === 'activations' && <ActivationsView workspace={workspace} now={now} onEdit={sale => setModal({ type: 'sale', lead: sale.lead, sale })} onUndo={sale => setModal({ type: 'confirm', title: 'Move back to confirmation?', description: `${sale.lead.name}'s sale will no longer count as an activation until it is completed again.${referralImpact(sale)}`, confirmLabel: 'MOVE BACK', action: () => applyStage(sale, 'pending_confirmation', 'Moved back to confirmation.') })} onRemove={onRemoveSale} onOpenCustomer={openCustomer} />}
-        {view === 'referrals' && <ReferralsView workspace={workspace} now={now} onAdd={onAddReferral} onEdit={referral => setModal({ type: 'referral', referral })} onRemove={onRemoveReferral} onAddToLeads={onAddReferralToLeads} onVerify={onVerify} onCall={onCall} onEditSale={sale => setModal({ type: 'sale', lead: sale.lead, sale })} onPay={onPayReferral} onHistory={referral => setModal({ type: 'referral-history', referralId: referral.id })} onAddReferrer={() => setModal({ type: 'referrer' })} onEditReferrer={referrer => setModal({ type: 'referrer', referrer })} onArchiveReferrer={onArchiveReferrer} onRemoveReferrer={onRemoveReferrer} onOpenCustomer={openCustomer} />}
+        {view === 'referrals' && <ReferralsView workspace={workspace} now={now} onAdd={onAddReferral} onEdit={referral => setModal({ type: 'referral', referral })} onRemove={onRemoveReferral} onAddToLeads={onAddReferralToLeads} onVerify={onVerify} onCall={onCall} onEditSale={sale => setModal({ type: 'sale', lead: sale.lead, sale })} onPay={onPayReferral} onHistory={referral => setModal({ type: 'referral-history', referralId: referral.id })} onAddReferrer={() => setModal({ type: 'referrer' })} onEditReferrer={referrer => setModal({ type: 'referrer', referrer })} onArchiveReferrer={onArchiveReferrer} onRemoveReferrer={onRemoveReferrer} onOpenCustomer={openCustomer}
+          onCopyPayout={text => copySheet(text, 'Payout sheet copied. Send the money, then mark each referral paid.')}
+          onExportPayout={csv => exportCsv(`ultralead-payouts-${localDayKey(new Date())}.csv`, csv)}
+          onStatement={referrerId => setModal({ type: 'referrer-statement', referrerId })} />}
         {view === 'insights' && <InsightsView workspace={workspace} now={now} onNavigate={setView} onOpenCustomer={openCustomer} onOpenActivations={monthKey => setModal({ type: 'activations', monthKey })} />}
         {view === 'settings' && <SettingsView workspace={workspace} onAutoCopy={onAutoCopy} onTarget={value => setWorkspace(previous => ({ ...previous, settings: { ...previous.settings, monthlyActivationTarget: value } }))} onAddPackage={name => { const trimmed = name.trim(); if (trimmed) setWorkspace(previous => previous.packages.some(item => item.toLowerCase() === trimmed.toLowerCase()) ? previous : { ...previous, packages: [...previous.packages, trimmed] }) }} onRemovePackage={name => setWorkspace(previous => ({ ...previous, packages: previous.packages.filter(item => item !== name) }))} onClear={onClear} onExport={onExport} onRestore={file => { void onRestore(file) }} onRestoreDemo={restoreDemo} />}
       </main>
@@ -403,6 +418,9 @@ export default function App() {
         notify(saved ? 'Paid mark corrected. No money was reversed.' : 'Paid mark corrected in this session only. Export a backup before leaving.')
       } })} /> : <Modal title="Referral no longer available." onClose={() => setModal(null)}><div className="modal-body"><p className="modal-intro">This referral may have been removed in another tab.</p><div className="modal-footer"><button className="button button-primary" onClick={() => setModal(null)}>DONE</button></div></div></Modal>
     })()}
+    {modal?.type === 'referrer-statement' && <ReferrerStatementModal workspace={workspace} referrerId={modal.referrerId} now={now} onClose={() => setModal(null)}
+      onCopy={text => copySheet(text, 'Statement copied. Nothing here contains banking details.')}
+      onExport={(csv, name) => exportCsv(`ultralead-referrer-${fileSlug(name)}-${localDayKey(new Date())}.csv`, csv)} />}
     {modal?.type === 'customer' && (() => {
       const customerLead = findCustomerLead(workspace, modal.account)
       return customerLead ? <CustomerModal workspace={workspace} lead={customerLead} account={modal.account} now={now} onCopy={account => copyAccount(account)} onNotes={notes => setWorkspace(previous => saveNotes(previous, modal.account, notes))} onClose={() => setModal(null)} /> : null

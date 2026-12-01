@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import App from './App'
 import { addReferrer, markReferralPaid, saveReferral } from './domain/referrals'
 import { STORAGE_KEY } from './domain/storage'
@@ -155,7 +155,8 @@ describe('referral workflow', () => {
     fireEvent.change(dialog().getByLabelText(/CUSTOMER 5- ACCOUNT/), { target: { value: '' } })
     fireEvent.click(dialog().getByRole('button', { name: 'ADD REFERRAL' }))
     expect(referralRow('Same Account').getByText('First Referrer')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'First Referrer' }).closest('article')).toHaveTextContent('02')
+    // The referrer card's own totals, not the payout card that now also names this person.
+    expect(screen.getByRole('button', { name: 'Edit referrer First Referrer' }).closest('article')).toHaveTextContent('02')
   })
 
   it.each([
@@ -431,5 +432,96 @@ describe('referrer management', () => {
     fireEvent.change(screen.getByLabelText('Filter referrers'), { target: { value: 'archived' } })
     expect(referrerNames()).toEqual(['Anele Mokoena'])
     expect(referrerCardNamed('Anele Mokoena').queryByText('ARCHIVED')).toBeInTheDocument()
+  })
+})
+
+describe('payouts and statements', () => {
+  /** Two referrers: one reward still owed, one already paid. */
+  function owedAndPaid() {
+    const now = new Date()
+    const first = makeLead('5-771', { name: 'Owed Customer' })
+    const second = makeLead('5-772', { name: 'Settled Customer' })
+    let ws: ReturnType<typeof createEmptyWorkspace> = { ...createEmptyWorkspace(now), leads: [first, second] }
+    ws = addReferrer(ws, 'Nandi Example', '082 000 0701', now)
+    ws = addReferrer(ws, 'Simon Example', '083 000 0702', now)
+    ws = saveReferral(ws, { referrerId: ws.referrers[0].id, customerName: first.name, customerContact: '', accountNumber: first.accountNumber }, now)
+    ws = saveReferral(ws, { referrerId: ws.referrers[1].id, customerName: second.name, customerContact: '', accountNumber: second.accountNumber }, now)
+    ws = recordSale(ws, first, 'Everyday plan', now, 20_000)
+    ws = recordSale(ws, second, 'Home plan', now, 30_000)
+    for (const packageName of ['Everyday plan', 'Home plan']) {
+      const id = ws.sales.find(sale => sale.packageName === packageName)!.id
+      ws = updateSaleStage(updateSaleStage(ws, id, 'pending_confirmation', now), id, 'activated', now, 'ATT')
+    }
+    ws = markReferralPaid(ws, ws.referrals.find(referral => referral.accountNumber === second.accountNumber)!.id, now)
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(ws))
+    return ws
+  }
+
+  it('lists what is owed by person and copies a pasteable payout sheet', async () => {
+    owedAndPaid()
+    render(<App />)
+    openReferrals()
+
+    const payouts = within(screen.getByRole('region', { name: /Payouts/ }))
+    expect(payouts.getByRole('article', { name: 'Payout to Nandi Example' })).toHaveTextContent('R20.00')
+    expect(payouts.getByText('Owed Customer')).toBeInTheDocument()
+    expect(payouts.getByText(/TOTAL DUE/).parentElement).toHaveTextContent('R20.00')
+    // A paid reward is not owed, so that person has no payout card and no second amount anywhere.
+    expect(payouts.queryByRole('article', { name: 'Payout to Simon Example' })).not.toBeInTheDocument()
+    expect(screen.getByText('R30.00', { selector: '.referral-amount strong' })).toBeInTheDocument()
+
+    fireEvent.click(payouts.getByRole('button', { name: 'COPY SHEET' }))
+    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledTimes(1))
+    const copied = vi.mocked(navigator.clipboard.writeText).mock.calls[0][0]
+    expect(copied).toContain('Nandi Example · 082 000 0701 — R20.00')
+    expect(copied).toContain('R20.00 · Owed Customer · 5-771 · Everyday plan')
+    expect(copied).toContain('TOTAL DUE R20.00')
+    expect(copied).not.toContain('Settled Customer')
+    expect(screen.getByRole('status')).toHaveTextContent('Payout sheet copied')
+  })
+
+  it('opens one person’s statement with their customers, money and payment history', async () => {
+    owedAndPaid()
+    const objectUrl = vi.fn(() => 'blob:statement')
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: objectUrl })
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
+    // Stop jsdom from attempting to follow the blob URL; the file contents are covered by the domain tests.
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    render(<App />)
+    openReferrals()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open statement for Simon Example' }))
+    let statement = dialog()
+    expect(statement.getByRole('heading', { name: 'Referrer statement.' })).toBeInTheDocument()
+    expect(statement.getByText('083 000 0702')).toBeInTheDocument()
+    expect(statement.getByText('READY TO PAY').parentElement).toHaveTextContent('R0.00')
+    expect(statement.getByText('PAID TO DATE').parentElement).toHaveTextContent('R30.00')
+    // Listed once as a referred customer and once in the payment history.
+    expect(statement.getAllByText('Settled Customer')).toHaveLength(2)
+    expect(statement.getByText('Home plan', { exact: false })).toBeInTheDocument()
+    expect(statement.getByText(/marked paid manually/)).toBeInTheDocument()
+
+    fireEvent.click(statement.getByRole('button', { name: 'COPY STATEMENT' }))
+    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled())
+    const copied = vi.mocked(navigator.clipboard.writeText).mock.calls[0][0]
+    expect(copied).toContain('REFERRER STATEMENT · Simon Example')
+    expect(copied).toContain('1 referral · R0.00 ready to pay · R30.00 paid to date')
+    expect(copied).toContain('Settled Customer')
+
+    fireEvent.click(statement.getByRole('button', { name: 'EXPORT CSV' }))
+    await waitFor(() => expect(objectUrl).toHaveBeenCalled())
+    const anchor = click.mock.instances[0] as HTMLAnchorElement
+    expect(anchor.download).toMatch(/^ultralead-referrer-simon-example-\d{4}-\d{2}-\d{2}\.csv$/)
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('downloaded.'))
+
+    fireEvent.click(statement.getByRole('button', { name: /DONE/ }))
+    // The other person still has money waiting, so their statement shows it as owed.
+    const people = within(screen.getByRole('region', { name: /Referrers/ }))
+    fireEvent.click(people.getByRole('button', { name: 'Open statement for Nandi Example' }))
+    statement = dialog()
+    expect(statement.getByText('READY TO PAY').parentElement).toHaveTextContent('R20.00')
+    expect(statement.getByText('PAID TO DATE').parentElement).toHaveTextContent('R0.00')
+    expect(statement.getByText('Owed Customer')).toBeInTheDocument()
+    expect(statement.getByText(/No payments recorded/)).toBeInTheDocument()
   })
 })
