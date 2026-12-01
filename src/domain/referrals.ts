@@ -9,6 +9,26 @@ export type ReferralStatus = 'needs_link' | 'not_in_list' | 'age_review' | 'excl
 /** Statuses that need a human decision or missing detail. Shared by the tracker and referrer totals. */
 export const referralAttentionStatuses: ReferralStatus[] = ['needs_link', 'not_in_list', 'age_review', 'excluded', 'sale_missing', 'needs_price', 'paid_review']
 
+/** One user-facing name per derived status, shared by the tracker, statements and their exports. */
+const referralStatusLabels: Record<ReferralStatus, string> = {
+  needs_link: 'Needs account', not_in_list: 'Not in lead list', age_review: 'Age review needed', excluded: 'Excluded',
+  not_interested: 'Not interested', sale_missing: 'Sale record removed', awaiting_sale: 'Awaiting sale', credit_vetting: 'Credit vetting',
+  pending_confirmation: 'Awaiting confirmation', declined: 'Vetting declined', needs_price: 'Needs price',
+  ready: 'Ready to pay', paid: 'Paid', paid_review: 'Paid · review',
+}
+
+export function referralStatusLabel(status: ReferralStatus): string {
+  return referralStatusLabels[status]
+}
+
+/** The pill tone for a status, shared by the tracker and statements so colours cannot drift. */
+export function referralStatusTone(status: ReferralStatus): 'good' | 'muted' | 'warning' | 'neutral' {
+  if (status === 'ready' || status === 'paid') return 'good'
+  if (referralAttentionStatuses.includes(status)) return 'warning'
+  if (status === 'declined' || status === 'not_interested') return 'muted'
+  return 'neutral'
+}
+
 export interface ReferralState {
   referral: Referral
   referrer: Referrer
@@ -182,6 +202,11 @@ export interface ReferrerTotals {
   paidCents: number
   lastReferralAt: string | null
   lastPaymentAt: string | null
+}
+
+/** A person with no referrals, so totals can be read without a lookup that might miss. */
+export const EMPTY_REFERRER_TOTALS: ReferrerTotals = {
+  referralCount: 0, activeCount: 0, readyCount: 0, attentionCount: 0, dueCents: 0, paidCents: 0, lastReferralAt: null, lastPaymentAt: null,
 }
 
 /** One pass over derived referral states, so the referrer list does not rescan sales per person. */

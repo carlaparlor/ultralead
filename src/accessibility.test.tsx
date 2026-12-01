@@ -51,6 +51,14 @@ describe('accessibility smoke checks', () => {
     expect(screen.getByLabelText(/ACTIVATION DATE/)).toBeInTheDocument()
     await checkAccessibility()
   })
+  it('keeps the payout sheet and a referrer statement accessible', async () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: /Referrals/ }))
+    await checkAccessibility()
+    fireEvent.click(screen.getAllByRole('button', { name: /^Open statement for / })[0])
+    expect(screen.getByRole('dialog')).toHaveTextContent('Referrer statement')
+    await checkAccessibility()
+  })
   it('keeps the import dialog accessible', async () => {
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'IMPORT LEADS' }))

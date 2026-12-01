@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react'
 import { ArrowRight, Info } from 'lucide-react'
 import { formatDate } from '../domain/dates'
 import { formatRand } from '../domain/money'
-import { activePayment, REFERRER_CONTACT_LIMIT, REFERRER_NAME_LIMIT, REFERRER_NOTES_LIMIT, referrerNameMatch } from '../domain/referrals'
+import { referrerStatement, referrerStatementCsv, referrerStatementText } from '../domain/payouts'
+import { activePayment, REFERRER_CONTACT_LIMIT, REFERRER_NAME_LIMIT, REFERRER_NOTES_LIMIT, referrerNameMatch, referralStatusTone } from '../domain/referrals'
 import type { Referral, ReferralPayment, Referrer, Workspace } from '../domain/types'
-import { Modal } from './ui'
+import { Initials, Modal, StatusPill } from './ui'
 
 export interface ReferralFormValues {
   referrerId: string
@@ -98,4 +99,57 @@ export function ReferrerModal({ workspace, referrer, onClose, onSave }: {
 
 export function PaymentHistoryModal({ referral, onClose, onCorrect }: { referral: Referral; onClose: () => void; onCorrect: (payment: ReferralPayment) => void }) {
   return <Modal title="Payment history." eyebrow="REFERRALS" onClose={onClose}><div className="modal-body"><p className="modal-intro"><strong>{referral.customerName}</strong> · Recorded manually in this workspace. The app does not send or reverse payments.</p><ol className="referral-payment-history">{[...referral.payments].reverse().map(payment => <li key={payment.id}><div className="payment-history-head"><div><span className="referral-cell-label">{payment.voidedAt ? 'CORRECTED / NOT COUNTED' : 'RECORDED AS PAID'}</span><strong>{formatRand(payment.amountCents)}</strong></div><span>{formatDate(payment.paidAt)}</span></div><p>To {payment.referrerName} · {payment.customerName} · {payment.accountNumber}<br />{payment.packageName} · {formatRand(payment.packagePriceCents)} · activated {formatDate(payment.activatedAt)}</p>{payment.voidedAt && <p>Paid mark corrected on {formatDate(payment.voidedAt)}.</p>}{!payment.voidedAt && <button className="text-action payment-correct" onClick={() => onCorrect(payment)}>CORRECT PAID MARK <ArrowRight size={14} /></button>}</li>)}</ol><div className="modal-footer"><button className="button button-primary" onClick={onClose}>DONE <ArrowRight size={15} /></button></div></div></Modal>
+}
+
+/** One person's whole relationship in one place: what they referred, what is owed, what was paid. */
+export function ReferrerStatementModal({ workspace, referrerId, now, onClose, onCopy, onExport }: {
+  workspace: Workspace; referrerId: string; now: Date; onClose: () => void;
+  onCopy: (text: string) => void; onExport: (csv: string, filename: string) => void;
+}) {
+  const statement = useMemo(() => referrerStatement(workspace, referrerId, now), [workspace, referrerId, now])
+  if (!statement) return <Modal title="Referrer no longer available." onClose={onClose}><div className="modal-body"><p className="modal-intro">This person may have been removed in another tab.</p><div className="modal-footer"><button className="button button-primary" onClick={onClose}>DONE</button></div></div></Modal>
+  const { referrer, totals, referrals, payments } = statement
+  return <Modal wide title="Referrer statement." eyebrow="REFERRALS" onClose={onClose}>
+    <div className="modal-body statement-body">
+      <div className="statement-head">
+        <Initials name={referrer.name} />
+        <div className="statement-identity">
+          <h3>{referrer.name}</h3>
+          <p>{referrer.contact || 'No contact added'}</p>
+          {referrer.archivedAt && <span className="referrer-badge">ARCHIVED</span>}
+        </div>
+        <div className="statement-totals">
+          <div><span>READY TO PAY</span><strong>{formatRand(totals.dueCents)}</strong></div>
+          <div><span>PAID TO DATE</span><strong>{formatRand(totals.paidCents)}</strong></div>
+          <div><span>REFERRALS</span><strong>{String(totals.referralCount).padStart(2, '0')}</strong></div>
+        </div>
+      </div>
+      {referrer.notes && <p className="statement-note">{referrer.notes}</p>}
+      <div className="statement-section">
+        <h3>Referred customers</h3>
+        {referrals.length ? <ul className="statement-list">{referrals.map(referral => <li key={referral.referralId}>
+          <div className="statement-person"><strong>{referral.customerName}</strong><small>{referral.accountNumber ?? 'Account not linked'} · added {formatDate(referral.createdAt)}</small></div>
+          <StatusPill tone={referralStatusTone(referral.status)}>{referral.statusLabel}</StatusPill>
+          <div className="statement-money">{referral.paidCents !== null
+            ? <><strong>{formatRand(referral.paidCents)}</strong><small>paid {referral.paidAt ? formatDate(referral.paidAt) : ''}</small></>
+            : referral.dueCents > 0
+              ? <><strong>{formatRand(referral.dueCents)}</strong><small>ready to pay</small></>
+              : <><strong>—</strong><small>{referral.activatedAt ? `activated ${formatDate(referral.activatedAt)}` : 'not activated'}</small></>}</div>
+        </li>)}</ul> : <p className="statement-empty">No referrals yet. Add one when this person introduces a customer.</p>}
+      </div>
+      <div className="statement-section">
+        <h3>Payments recorded</h3>
+        {payments.length ? <ul className="statement-payments">{payments.map(payment => <li key={payment.id}>
+          <div className="statement-money"><strong>{formatRand(payment.amountCents)}</strong><small>{payment.voidedAt ? `corrected ${formatDate(payment.voidedAt)}` : 'paid'}</small></div>
+          <div className="statement-person"><strong>{payment.customerName}</strong><small>{payment.accountNumber} · {payment.packageName} · {formatDate(payment.paidAt)}</small></div>
+        </li>)}</ul> : <p className="statement-empty">No payments recorded. A reward becomes payable only after the activation.</p>}
+      </div>
+      <div className="input-help">Payments are sent outside the app and marked paid manually. Banking details are never stored.</div>
+      <div className="modal-footer">
+        <button className="button button-outline" onClick={() => onExport(referrerStatementCsv(statement), referrer.name)}>EXPORT CSV</button>
+        <button className="button button-outline" onClick={() => onCopy(referrerStatementText(statement, now))}>COPY STATEMENT</button>
+        <button className="button button-primary" onClick={onClose}>DONE <ArrowRight size={15} /></button>
+      </div>
+    </div>
+  </Modal>
 }

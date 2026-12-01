@@ -80,6 +80,9 @@ export function createDemoWorkspace(now = new Date()): Workspace {
     }] },
     referral('demo-referral-4', historical[2], referrers[2].id, 2400),
     { id: 'demo-referral-5', referrerId: referrers[1].id, customerName: 'Mpho Naidoo', customerContact: '082 000 0104', accountNumber: null, createdAt: minutesAgo(120), updatedAt: minutesAgo(120), payments: [] },
+    // Two older activations that are still unpaid, so the payout sheet shows real waiting time.
+    referral('demo-referral-6', leads[5], referrers[1].id, 57_600),
+    referral('demo-referral-7', leads[8], referrers[0].id, 110_000),
   ]
   const activity: Activity[] = [
     { id: 'demo-activity-1', at: minutesAgo(18), accountNumber: leads[4].accountNumber, name: leads[4].name, description: 'No answer · retry spaced out' },
